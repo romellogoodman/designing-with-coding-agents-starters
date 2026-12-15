@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mesh with grain</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;color:#171614;background:#ebe8e1;display:grid;grid-template-columns:1fr 340px}
+main{display:flex;align-items:center;justify-content:center;padding:40px;min-width:0}
+.stage{position:relative;width:100%;max-width:calc((100vh - 80px)*1.6);aspect-ratio:16/10}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+aside{background:#f7f5f0;border-left:1px solid #cfcac0;padding:32px 28px;overflow:auto}
+h1{font-size:20px;font-weight:700;margin:0 0 6px;letter-spacing:-.01em}
+.desc{margin:0 0 26px;color:#55524b}
+.row{margin:0 0 18px}
+.row label,.lab{display:flex;justify-content:space-between;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#55524b;margin-bottom:6px}
+.row .v{color:#171614;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:0;accent-color:#171614}
+input[type=text]{width:100%;font:inherit;font-size:16px;padding:6px 0;border:0;border-bottom:1px solid #171614;background:transparent;outline:0}
+button{font:inherit;background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:left}
+.pal{display:block;width:100%;padding:5px 0;display:flex;align-items:center;gap:10px}
+.pal i{display:flex}
+.pal i b{width:16px;height:16px;display:block}
+.pal.on span{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.opts{display:flex;gap:16px;flex-wrap:wrap}
+.opts button.on{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.acts{display:flex;gap:24px;margin-top:26px;padding-top:18px;border-top:1px solid #cfcac0}
+.acts button{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.seed{margin-top:14px;font-size:12px;color:#55524b}
+.exp body,body.exp{display:block;background:#000}
+body.exp main{padding:0;display:block}
+body.exp .stage{max-width:none;width:100vw;height:100vh;aspect-ratio:auto}
+body.exp aside,body.exp .ov{display:none}
+</style></head><body>
+<main><div class="stage"><canvas id="cv"></canvas><canvas id="ov" class="ov"></canvas></div></main>
+<aside id="panel"></aside>
+<script>
+const PALETTES=[
+ {name:'Clay and cream',c:['#2a1a14','#8c3b24','#d9663a','#efb36b','#f4e7d0'],bg:'#f4e7d0'},
+ {name:'Kelp',c:['#0f2b27','#2c6a4e','#8fb573','#e9e1b0','#d98a36'],bg:'#0f2b27'},
+ {name:'Riso',c:['#f2553d','#f6b7c1','#f4c430','#0e7c7b','#f6ebdd'],bg:'#f6ebdd'},
+ {name:'Ink and citrus',c:['#101820','#27414f','#e8e35c','#f2a900','#f25c54'],bg:'#101820'},
+ {name:'Lichen',c:['#c9d1b5','#8fa383','#4f6b5a','#e7dfc9','#b5543a'],bg:'#e7dfc9'}
+];
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function ramp(cols,t){t=Math.min(1,Math.max(0,t))*(cols.length-1);const i=Math.min(cols.length-2,Math.floor(t)),f=t-i,a=cols[i],b=cols[i+1];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f]}
+function grain(ctx,W,H,amt,seed){if(amt<=0)return;const d=ctx.getImageData(0,0,W,H),p=d.data,k=amt*0.9;let h=seed*2654435761|0;
+ for(let i=0;i<p.length;i+=4){h^=h<<13;h^=h>>>17;h^=h<<5;const n=((h>>>0)/4294967296-.5)*k;p[i]+=n;p[i+1]+=n;p[i+2]+=n}ctx.putImageData(d,0,0)}
+function start(cfg){
+ const q=new URLSearchParams(location.search),exp=q.has('export');
+ document.body.classList.toggle('exp',exp);
+ const s={seed:+(q.get('seed')||7),palette:+(q.get('palette')||cfg.defaultPalette||0)};
+ cfg.controls.forEach(c=>{s[c.id]=q.has(c.id)?(c.type==='range'?+q.get(c.id):q.get(c.id)):c.value});
+ cfg.init(s);
+ const cv=document.getElementById('cv'),ov=document.getElementById('ov');
+ const SC=exp?1:0.5;
+ function draw(canvas,sc){canvas.width=1600*sc;canvas.height=1000*sc;cfg.render(canvas.getContext('2d'),canvas.width,canvas.height,s,PALETTES[s.palette])}
+ let pend=0;function render(){if(pend)return;pend=requestAnimationFrame(()=>{pend=0;draw(cv,SC);if(cfg.overlay){ov.width=800;ov.height=500;cfg.overlay(ov.getContext('2d'),800,500,s,PALETTES[s.palette])}ui()})}
+ const panel=document.getElementById('panel');
+ function build(){
+  let h=`<h1>${cfg.name}</h1><p class="desc">${cfg.desc}</p><div class="lab"><span>Palette</span></div><div class="row" id="pals">`+PALETTES.map((p,i)=>`<button class="pal" data-p="${i}"><i>${p.c.map(c=>`<b style="background:${c}"></b>`).join('')}</i><span>${p.name}</span></button>`).join('')+`</div>`;
+  cfg.controls.forEach(c=>{
+   if(c.type==='range')h+=`<div class="row"><label for="${c.id}">${c.label}<span class="v" id="v-${c.id}"></span></label><input type="range" id="${c.id}" min="${c.min}" max="${c.max}" step="${c.step||1}"></div>`;
+   else if(c.type==='text')h+=`<div class="row"><label for="${c.id}">${c.label}</label><input type="text" id="${c.id}" maxlength="14"></div>`;
+   else if(c.type==='choice')h+=`<div class="row"><div class="lab"><span>${c.label}</span></div><div class="opts" id="${c.id}">`+c.options.map(o=>`<button data-o="${o}">${o}</button>`).join('')+`</div></div>`});
+  h+=`<div class="acts"><button id="rnd">Randomize</button><button id="exp">Export PNG</button></div><div class="seed" id="seed"></div>`;
+  panel.innerHTML=h;
+  panel.querySelectorAll('.pal').forEach(b=>b.onclick=()=>{s.palette=+b.dataset.p;cfg.init(s,true);render()});
+  cfg.controls.forEach(c=>{const el=document.getElementById(c.id);
+   if(c.type==='range')el.oninput=()=>{s[c.id]=+el.value;cfg.init(s,true);render()};
+   if(c.type==='text')el.oninput=()=>{s[c.id]=el.value;render()};
+   if(c.type==='choice')el.querySelectorAll('button').forEach(b=>b.onclick=()=>{s[c.id]=b.dataset.o;render()})});
+  document.getElementById('rnd').onclick=()=>{const r=mulberry(Date.now()&0xffffff);s.seed=1+Math.floor(r()*999);s.palette=Math.floor(r()*PALETTES.length);
+   cfg.controls.forEach(c=>{if(c.type==='range'&&!c.keep)s[c.id]=Math.round((c.min+r()*(c.max-c.min))/(c.step||1))*(c.step||1);if(c.type==='choice'&&!c.keep)s[c.id]=c.options[Math.floor(r()*c.options.length)]});cfg.init(s);render()};
+  document.getElementById('exp').onclick=()=>{const o=document.createElement('canvas');draw(o,1);o.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=cfg.slug+'-'+s.seed+'.png';a.click()})};
+ }
+ function ui(){
+  panel.querySelectorAll('.pal').forEach(b=>b.classList.toggle('on',+b.dataset.p===s.palette));
+  cfg.controls.forEach(c=>{const el=document.getElementById(c.id);if(!el)return;
+   if(c.type==='range'){el.value=s[c.id];document.getElementById('v-'+c.id).textContent=s[c.id]+(c.unit||'')}
+   if(c.type==='text'&&document.activeElement!==el)el.value=s[c.id];
+   if(c.type==='choice')el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.o===s[c.id]))});
+  document.getElementById('seed').textContent='Seed '+s.seed+'. Exports at 1600 by 1000.'}
+ if(!exp)build();
+ if(cfg.pointer)cfg.pointer(ov,s,render);
+ render();
+}
+</script>
+<script>
+start({slug:'mesh',name:'Mesh with grain',desc:'Colour points on a soft field. Drag the points in the preview to move them.',defaultPalette:0,
+ controls:[
+  {id:'points',label:'Points',type:'range',min:3,max:8,value:5},
+  {id:'soft',label:'Softness',type:'range',min:0,max:100,value:70},
+  {id:'grain',label:'Grain',type:'range',min:0,max:100,value:35}],
+ init(s,keep){
+  if(!s.pos||!keep){const r=mulberry(s.seed*977);s.pos=[];s.order=[];for(let i=0;i<8;i++){s.pos.push([0.08+r()*0.84,0.08+r()*0.84]);s.order.push(i)}
+   for(let i=7;i>0;i--){const j=Math.floor(r()*(i+1));[s.order[i],s.order[j]]=[s.order[j],s.order[i]]}}
+ },
+ render(ctx,W,H,s,pal){
+  const n=s.points,cols=[],px=[],py=[];const p=3.2-s.soft*0.022;
+  for(let i=0;i<n;i++){cols.push(hex(pal.c[s.order[i]%5]));px.push(s.pos[i][0]*W);py.push(s.pos[i][1]*H)}
+  const img=ctx.createImageData(W,H),d=img.data,k=1/H;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let r=0,g=0,b=0,ws=0;
+   for(let i=0;i<n;i++){const dx=(x-px[i])*k,dy=(y-py[i])*k;const w=1/(Math.pow(dx*dx+dy*dy+0.003,p));r+=cols[i][0]*w;g+=cols[i][1]*w;b+=cols[i][2]*w;ws+=w}
+   const o=(y*W+x)*4;d[o]=r/ws;d[o+1]=g/ws;d[o+2]=b/ws;d[o+3]=255}
+  ctx.putImageData(img,0,0);grain(ctx,W,H,s.grain*1.1,s.seed);
+ },
+ overlay(c,W,H,s,pal){c.clearRect(0,0,W,H);for(let i=0;i<s.points;i++){const x=s.pos[i][0]*W,y=s.pos[i][1]*H;c.beginPath();c.arc(x,y,9,0,7);c.fillStyle=pal.c[s.order[i]%5];c.fill();c.lineWidth=2;c.strokeStyle='#fff';c.stroke();c.beginPath();c.arc(x,y,10.5,0,7);c.lineWidth=1;c.strokeStyle='#171614';c.stroke()}},
+ pointer(ov,s,render){let a=-1;const pos=e=>{const b=ov.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]};
+  ov.style.cursor='crosshair';
+  ov.onpointerdown=e=>{const[m,n]=pos(e);let best=0.03;a=-1;for(let i=0;i<s.points;i++){const d=Math.hypot((s.pos[i][0]-m)*1.6,s.pos[i][1]-n);if(d<best){best=d;a=i}}if(a>=0)ov.setPointerCapture(e.pointerId)};
+  ov.onpointermove=e=>{if(a<0)return;const[m,n]=pos(e);s.pos[a]=[Math.min(1,Math.max(0,m)),Math.min(1,Math.max(0,n))];render()};
+  ov.onpointerup=()=>{a=-1}}
+});
+
+</script></body></html>

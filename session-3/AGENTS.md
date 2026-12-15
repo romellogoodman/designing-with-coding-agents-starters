@@ -1,6 +1,6 @@
 # Session 3 starter: a tool of your own, then a conference set
 
-The night has two halves. Before dinner, you and the person build small tools: single web pages that make pictures (a pattern from a shader, a photo on a grid, a mesh gradient). After dinner, the person picks one tool, writes the rules for how its pictures meet type, and you make a set of pieces for one conference with those pictures, rendered with Satori.
+The night has two halves. Before dinner, you and the person build small tools: single web pages that make pictures (a gradient, a photo on a grid, a pattern from a shader). After dinner, the person picks one tool, writes the rules for how its pictures meet type, and you make a set of pieces for one conference with those pictures, rendered with Satori.
 
 The person you are working with is a graphic designer and may never have written code: explain what you did in plain words, and run the commands yourself. Their prompts will often be short and in their own words: do the obvious thing they mean, and ask only when two readings would lead to different work.
 
@@ -22,7 +22,25 @@ Shader traps that blank the page: a name WebGL keeps for itself (`flat`, `smooth
 
 ## Three kinds tonight
 
-### 1. Shaders, pulled out of glsl-studies
+In this order: gradients, then grids and images, then shaders. `examples/` holds three finished tools of each kind, each with a README saying what it does and the prompt that asked for it. When the person asks what a tool could be, or is stuck, read the matching folder's README and open its tools' code for ideas; never copy one whole unless they ask.
+
+### 1. Gradients and mesh gradients
+
+Colour points blended into one another, with steps and grain if wanted.
+
+- 3 to 6 colour points the person can drag on the preview, each with its own colour picker.
+- Sliders for softness, steps and grain. **Steps** cut the blend into flat bands: step the blend itself (how far between two colours, or which point is nearest), never the red, green and blue separately, which makes muddy colours that are in nobody's palette.
+- Grain is noise on top. It is off by default for anything exported to `grounds/` (see below).
+
+### 2. Grids and images
+
+A photo, cut and set on a grid: one photo cut across the cells, the same crop repeated, a different crop in each cell, rows offset like bricks, every other cell flipped.
+
+- A plain 2D canvas is enough; no shader needed.
+- **A photo upload** (an `<input type="file">` read with `URL.createObjectURL`), **and a default picture** so the tool works before anything is uploaded. Draw the default in code (a few coloured shapes or a gradient). Never load a picture by its path: a page opened from disk then refuses to export.
+- Sliders for the grid: columns, rows, gap, offset, zoom. A colour for the ground between the cells. Ask before adding black and white, flips or more.
+
+### 3. Shaders, pulled out of glsl-studies
 
 The library is [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan, under the MIT licence: 1,000 small shader programs, 653 "studies" in collections (print, textiles, minerals, terrain …) and 347 "Shader Skills showcases" (one function each, in groups such as `showcases/pattern`, `showcases/noise`, `showcases/sdf2d`, `showcases/color`).
 
@@ -35,22 +53,6 @@ The library is [glsl-studies](https://github.com/gokayfem/glsl-studies) by Göka
 5. **Set the scale in pixels** (a cell 120 px across), not as a share of the picture, so a 3000 px export has the same size of pattern as the preview at that size.
 6. **Credit the study in the page**: a small line under the controls, "Pattern from glsl-studies, [study name and path], by Gökay Aydoğan, MIT licence", and keep the file's own credit lines (its first comment lines, and any copyright line inside the code you copied) as a comment above the copied code.
 7. Tell the person, in a few lines, which functions you took and what each one does in their words.
-
-### 2. Grids and images
-
-A photo, cut and set on a grid: one photo cut across the cells, the same crop repeated, a different crop in each cell, rows offset like bricks, every other cell flipped.
-
-- A plain 2D canvas is enough; no shader needed.
-- **A photo upload** (an `<input type="file">` read with `URL.createObjectURL`), **and a default picture** so the tool works before anything is uploaded. Draw the default in code (a few coloured shapes or a gradient). Never load a picture by its path: a page opened from disk then refuses to export.
-- Sliders for the grid: columns, rows, gap, offset, zoom. A colour for the ground between the cells. Ask before adding black and white, flips or more.
-
-### 3. Gradients and mesh gradients
-
-Colour points blended into one another, with steps and grain if wanted.
-
-- 3 to 6 colour points the person can drag on the preview, each with its own colour picker.
-- Sliders for softness, steps and grain. **Steps** cut the blend into flat bands: step the blend itself (how far between two colours, or which point is nearest), never the red, green and blue separately, which makes muddy colours that are in nobody's palette.
-- Grain is noise on top. It is off by default for anything exported to `grounds/` (see below).
 
 ## Exports headed for Satori
 

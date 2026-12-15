@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wash</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+Watercolor backrun bloom  (print/lib/08_watercolor_backrun_bloom.glsl)
+Shader study from "glsl-studies" by Gokay Aydogan, https://github.com/gokayfem/glsl-studies
+Licensed MIT, Copyright (c) 2026 Gokay Aydogan. Credit record: https://github.com/gokayfem/glsl-studies/blob/main/credit.md
+This page wraps the study in a small tool: the fragment shader is lightly edited so colours, scale and time are sliders.
+Everything is in this one file; it needs no internet.
+-->
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fff; color: #111;
+    font: 13px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  .app { display: grid; grid-template-columns: 1fr 300px; height: 100%; }
+  .stage { display: flex; align-items: center; justify-content: center; padding: 32px; background: #f2f2f0; min-width: 0; }
+  .frame { width: 100%; max-width: calc((100vh - 64px) * 1.6); aspect-ratio: 8 / 5; background: #ddd; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .panel { border-left: 1px solid #111; padding: 24px 24px 20px; display: flex; flex-direction: column; overflow: auto; }
+  h1 { font-size: 15px; font-weight: 700; margin: 0 0 2px; letter-spacing: 0; }
+  .sub { margin: 0 0 22px; color: #555; }
+  .row { margin: 0 0 16px; }
+  .row .top { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .row .val { color: #555; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; margin: 0; accent-color: #111; height: 16px; }
+  input[type=color] { width: 100%; height: 26px; padding: 0; border: 1px solid #111; border-radius: 0; background: none; }
+  .actions { margin-top: 6px; padding-top: 14px; border-top: 1px solid #111; display: flex; gap: 20px; }
+  button { font: inherit; font-weight: 700; color: #111; background: none; border: 0; padding: 0; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 3px; }
+  button:hover { text-decoration-thickness: 2px; }
+  .credit { margin-top: auto; padding-top: 24px; color: #555; font-size: 11px; line-height: 1.4; }
+  .credit a { color: inherit; }
+  body.export .app { display: block; }
+  body.export .panel { display: none; }
+  body.export .stage { padding: 0; background: none; display: block; }
+  body.export .frame { width: 100vw; height: 100vh; max-width: none; aspect-ratio: auto; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage"><div class="frame"><canvas id="c"></canvas></div></div>
+  <div class="panel">
+    <h1>Wash</h1>
+    <p class="sub">Two watercolour washes with a bloom where water came back in.</p>
+    <div id="controls"></div>
+    <div class="actions"><button id="rand">Randomize</button><button id="png">Export PNG</button></div>
+    <p class="credit">Shader: “Watercolor backrun bloom”, <a href="https://github.com/gokayfem/glsl-studies">glsl-studies</a> by Gökay Aydoğan (MIT).</p>
+  </div>
+</div>
+<script>
+"use strict";
+const FRAG = "#version 300 es\n// Watercolor backrun bloom\n// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-print-lib-08-watercolor-backrun-bloom\nprecision highp float;\nprecision highp int;\nuniform vec2 uResolution;\nuniform float uTime;\nuniform int uCamMode, uLightMode;\nout vec4 fragColor;\nuniform float uLoad, uTooth, uZoom, uAngle;\nuniform vec3 uWashA, uWashB, uPaper;\nvec3 dens(vec3 c){return max(-log(max(c,vec3(.03))/vec3(.952,.927,.878)),vec3(0.));}\n\nfloat hashCell(ivec2 p) {\n    uint h = uint(p.x)*2246822519u + uint(p.y)*3266489917u + 1597334677u;\n    h ^= h >> 16u;\n    h *= 2246822519u;\n    return float(h ^ (h >> 13u)) / 4294967295.;\n}\n\nfloat noise2(vec2 p) {\n    ivec2 i=ivec2(floor(p));\n    vec2 f=fract(p);\n    f *= f*(3.-2.*f);\n    return mix(mix(hashCell(i),hashCell(i+ivec2(1,0)),f.x),\n               mix(hashCell(i+ivec2(0,1)),hashCell(i+ivec2(1)),f.x),f.y);\n}\n\nfloat cloud(vec2 p) {\n    float n=0., weight=.53;\n    for(int i=0;i<5;i++) {\n        n+=weight*noise2(p);\n        p=mat2(1.67,1.21,-1.21,1.67)*p+vec2(5.1,7.6);\n        weight*=.48;\n    }\n    return n;\n}\n\nvec2 coord() {\n    return (gl_FragCoord.xy-.5*uResolution)/min(uResolution.x,uResolution.y);\n}\n\nmat2 rotate(float a) {\n    return mat2(cos(a),sin(a),-sin(a),cos(a));\n}\n\nfloat pulpHeight(vec2 p) {\n    vec2 warp=vec2(noise2(p*45.),noise2(p*43.+4.))*.007;\n    vec2 q=rotate(.51)*(p+warp);\n    float pits=noise2(q*vec2(148.,213.));\n    float hills=cloud((p+warp)*63.);\n    return .49*hills+.31*pits+.20*noise2(q*vec2(326.,558.));\n}\n\nfloat strands(vec2 p) {\n    vec2 q=p*112.;\n    ivec2 cell=ivec2(floor(q));\n    float fiber=0.;\n    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){\n        ivec2 id=cell+ivec2(x,y);\n        vec2 v=q-vec2(id)-vec2(hashCell(id),hashCell(id+19));\n        float angle=6.28*hashCell(id+53);\n        vec2 local=rotate(angle)*v;\n        local.y+=.16*local.x*local.x;\n        float d=length(vec2(max(abs(local.x)-.46,0.),local.y));\n        fiber=max(fiber,(1.-smoothstep(.018,.083,d))*(.2+.8*hashCell(id+73)));\n    }\n    return fiber;\n}\n\nvec3 stock(vec2 p,vec3 base,float roughness,float h,float f) {\n\n    float relief=h+.048*f;\n    vec2 slope=vec2(dFdx(relief),dFdy(relief))*min(uResolution.x,uResolution.y)*.0029*uZoom;\n    vec3 n=normalize(vec3(-slope*roughness,1.));\n    float light=dot(n,normalize(vec3(-.72,.55,.83)));\n    float shade=.65+.46*light+.08*(h-.46)+.016*f;\n    return base*(shade-.55*max(0.,shade-.982));\n}\n\nfloat sq(float a){return a*a;}\nfloat ridge(float a,float w){return exp(-abs(a)/w);}\nvec2 eddy(vec2 p){return vec2(cloud(p),cloud(p+43.23))-.5;}\n// Arrival from a wet brush touch. Longitudinal correlation along the\n// flow allows a fast channel to seed successively finer tributaries.\nfloat travel(vec2 p,vec2 origin,vec2 stretch,float seed){\n    vec2 v=(p-origin)*stretch;\n    float r=length(v);\n    vec2 n=v/max(r,.008);\n    vec2 a=n+seed;\n    float advance=.78*(cloud(a*2.4)-.5);\n    advance+=.41*(cloud(a*9.+r*3.)-.5);\n    advance+=.19*(cloud(a*26.+r*6.)-.5);\n    return r*(1.-advance);\n}\nfloat merge(float x,float y,float k){\n    return min(x,y)-.25*k*sq(max(0.,1.-abs(x-y)/k));\n}\nfloat transport(float front,float pool,float mobile,float sediment,float lift){\n    float wet=1.-smoothstep(-.025,.004,front);\n    float bank=ridge(front,.003+.007*pool);\n    float halo=ridge(front+.019+.047*(mobile-.5),.013);\n    return bank*(.21+mobile)+halo*(.18+.55*sediment)-wet*lift;\n}\nvoid main(){\n    float zoom=uZoom;\n    vec2 p=coord()/zoom+(vec2(-.17,.173)*(1.-1./zoom)/.6);\n    float h=pulpHeight(p), fiber=strands(p);\n    vec2 q=rotate(-.37+uAngle)*p;\n    vec2 w=q+.19*eddy(q*4.1)+.062*eddy(q*15.)+.014*eddy(q*63.);\n    float fine=cloud(p*102.)-.5;\n    float grit=noise2(rotate(.7)*p*606.)-.5;\n    float tooth=(.5-h)*1.6+.35*grit-.12*fiber;\n    float rag=.006*fine-.003*tooth;\n    // Two overlapping transparent passes of the brush.\n    float d=abs(w.y+.04*sin(w.x*6.))-.368+.078*w.x+rag;\n    float under=1.-smoothstep(-.006,.002,d);\n    float pool=cloud(w*4.7+12.);\n    float pink=cloud(w*3.4+3.);\n    float wash=under*(.16+1.14*pool+.27*tooth+.64*ridge(d+.003,.003));\n    float second=w.y-.23+.18*w.x+.10*sin(4.*w.x)+rag;\n    float lower=-q.y-.407-.18*q.x+.105*(cloud(q*9.)-.5)+rag;\n    float violet=(1.-smoothstep(-.015,.003,lower))*(1.-smoothstep(-.09,.018,second))*(.16+.98*pink+.23*tooth+.29*ridge(second+.008,.008)+.52*ridge(lower+.007,.004));\n    float phase=fract(uTime/3.);\n    float growth=sin(1.57079633*smoothstep(0.,.73,phase));\n    float reveal=1.-smoothstep(.74,1.,phase);\n    float a=travel(w,vec2(-.16,.017),vec2(.94,1.13),1.3);\n    float b=travel(w,vec2(.218,-.059),vec2(1.01,1.49),8.2);\n    float t=merge(a,b+.046,.037)+rag;\n    float start=.076;\n    float front=t-mix(start,.275,growth);\n    float mobile=cloud(w*10.+7.);\n    // Coarser particles lodge in the valleys, some survive the second flood.\n    float sediment=smoothstep(.46,.88,.49+tooth+.14*fine);\n    float stain=cloud(w*6.2+3.9);\n    float lift=min(.982,1.115-.49*stain-(.04+.09*mobile)*sediment);\n    float junction=ridge(a-b-.046,.015)*smoothstep(.18,.25,t);\n    float arrest=ridge(t+.073*(stain-.5)-.194,.008)*smoothstep(.3,.7,mobile);\n    lift-=.32*junction+.62*arrest;\n    float coverage=1.-smoothstep(-.04,.0,d);\n    // Dissolve back to the original touches without reversing the flow.\n    float initial=transport(t-start,pool,mobile,sediment,lift);\n    float current=transport(front,pool,mobile,sediment,lift);\n    float load=1.+coverage*mix(initial,current,reveal);\n    vec3 dA=dens(uWashA),dB=dens(uWashB);\n    vec3 rose=mix(dA*vec3(.5,.85,1.15),dA*vec3(1.3,1.1,.85),smoothstep(.22,.8,pink+.35*w.x));\n    vec3 lake=mix(dB*vec3(.6,1.,.9),dB*vec3(1.5,1.,1.2),smoothstep(.23,.67,pool-.42*w.y+.31*w.x));\n    vec3 od=uLoad*(rose*wash*load+lake*violet*(.078+.922*load));\n    vec3 paper=stock(p,uPaper,uTooth,h,fiber);\n    vec3 c=paper*exp(-max(od,vec3(0.))*(uLightMode==3?.76:1.));\n    if(uLightMode==1)c=vec3(dot(c,vec3(.2126,.7152,.0722)));\n    fragColor=vec4(c,1.);\n}\n";
+const CONTROLS = [{"type":"range","id":"load","label":"Pigment load","uniform":"uLoad","min":0.4,"max":1.8,"step":0.05,"default":1},{"type":"range","id":"bloom","label":"Bloom stage (frozen time)","uniform":"uTime","min":0.3,"max":2.2,"step":0.05,"default":2,"unit":" s","random":[1.4,2.2]},{"type":"range","id":"tooth","label":"Paper tooth","uniform":"uTooth","min":0.1,"max":2.4,"step":0.05,"default":0.83},{"type":"range","id":"zoom","label":"Zoom","uniform":"uZoom","min":1,"max":2.5,"step":0.05,"default":1},{"type":"range","id":"angle","label":"Rotate washes","uniform":"uAngle","min":-70,"max":70,"step":1,"default":0,"unit":"°","scale":0.017453292519943295},{"type":"color","id":"washa","label":"Wash one","uniform":"uWashA","default":"#c4404a","random":[[0,360],[45,80],[32,55]]},{"type":"color","id":"washb","label":"Wash two","uniform":"uWashB","default":"#4f52a0","random":[[0,360],[40,75],[30,52]]},{"type":"color","id":"paper","label":"Paper","uniform":"uPaper","default":"#f3ede0","random":[[30,55],[15,40],[90,97]]}];
+const PREVIEW = [960,600];      // preview resolution [w, h]
+const EXPORT_SIZE = [1600, 1000];
+const NAME = "tool-2";
+
+const q = new URLSearchParams(location.search);
+const exportMode = q.get("export") === "1";
+if (exportMode) document.body.classList.add("export");
+
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false });
+if (!gl) { document.body.insertAdjacentHTML("afterbegin", "<p style='padding:24px'>This browser has no WebGL2.</p>"); throw new Error("no webgl2"); }
+
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, "#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, "p");
+gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+// ---------- state ----------
+const state = {};
+function hexToRgb(h) { return [1,3,5].map(i => parseInt(h.slice(i, i+2), 16) / 255); }
+function hslToHex(h, s, l) {
+  h = ((h % 360) + 360) % 360; s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return "#" + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+for (const c of CONTROLS) state[c.id] = c.default;
+function randomize(seed) {
+  const r = mulberry(seed * 9973 + 17);
+  for (const c of CONTROLS) {
+    if (c.type === "range") {
+      const [a, b] = c.random || [c.min, c.max];
+      let v = a + r() * (b - a);
+      state[c.id] = Math.round(v / c.step) * c.step;
+    } else {
+      const [h, s, l] = c.random;
+      state[c.id] = hslToHex(h[0] + r() * (h[1] - h[0]), s[0] + r() * (s[1] - s[0]), l[0] + r() * (l[1] - l[0]));
+    }
+  }
+}
+
+// ---------- UI ----------
+const box = document.getElementById("controls");
+const els = {};
+function fmt(c, v) { return c.type === "range" ? (+v).toFixed(c.step < 0.1 ? 2 : c.step < 1 ? 1 : 0) + (c.unit || "") : v; }
+for (const c of CONTROLS) {
+  const row = document.createElement("div"); row.className = "row";
+  row.innerHTML = `<div class="top"><label for="${c.id}">${c.label}</label><span class="val"></span></div>`;
+  const inp = document.createElement("input"); inp.id = c.id;
+  if (c.type === "range") { inp.type = "range"; inp.min = c.min; inp.max = c.max; inp.step = c.step; }
+  else inp.type = "color";
+  inp.addEventListener("input", () => { state[c.id] = c.type === "range" ? +inp.value : inp.value; sync(); draw(); });
+  row.appendChild(inp); box.appendChild(row);
+  els[c.id] = { inp, val: row.querySelector(".val") };
+}
+function sync() { for (const c of CONTROLS) { const e = els[c.id]; e.inp.value = state[c.id]; e.val.textContent = fmt(c, state[c.id]); } }
+
+// ---------- drawing ----------
+const U = {};
+function u(name) { return U[name] !== undefined ? U[name] : (U[name] = gl.getUniformLocation(prog, name)); }
+function draw(w, h) {
+  w = w || PREVIEW[0]; h = h || PREVIEW[1];
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+  gl.uniform2f(u("uResolution"), w, h);
+  gl.uniform1f(u("uTime"), 0); gl.uniform1f(u("uOpen"), 0);
+  gl.uniform1i(u("uLightMode"), 0); gl.uniform1i(u("uCamMode"), 0);
+  for (const c of CONTROLS) {
+    const loc = u(c.uniform); if (!loc) continue;
+    if (c.type === "range") gl.uniform1f(loc, state[c.id] * (c.scale || 1));
+    else { let rgb = hexToRgb(state[c.id]); if (c.linear) rgb = rgb.map(x => Math.pow(x, 2.2)); gl.uniform3f(loc, rgb[0], rgb[1], rgb[2]); }
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.finish();
+}
+
+// ---------- start ----------
+if (q.has("seed")) randomize(+q.get("seed"));
+for (const c of CONTROLS) if (q.has(c.id)) state[c.id] = c.type === "range" ? +q.get(c.id) : "#" + q.get(c.id).replace("#", "");
+sync();
+if (exportMode) draw(Math.round(innerWidth), Math.round(innerHeight)); else draw();
+
+let seedCounter = q.has("seed") ? +q.get("seed") : 0;
+document.getElementById("rand").addEventListener("click", () => { randomize(++seedCounter + Math.floor(Math.random() * 1000)); sync(); draw(); });
+document.getElementById("png").addEventListener("click", () => {
+  draw(EXPORT_SIZE[0], EXPORT_SIZE[1]);
+  canvas.toBlob(b => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b);
+    a.download = NAME + "-" + Date.now().toString(36) + ".png"; a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); draw(); }, 500);
+  }, "image/png");
+});
+</script>
+</body>
+</html>

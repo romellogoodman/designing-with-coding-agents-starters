@@ -1,6 +1,6 @@
 # Session 3 starter
 
-For Designing with Coding Agents, Session 3. Before dinner you build three tools of your own: small web pages that make pictures, first from a gradient, then from a photo on a grid, then from a shader. The `examples` folder has three finished ones of each kind to start from. After dinner you pick one tool, write the rules for how its pictures meet type, and make a set of pieces for one conference, Loose Ends. Everyone makes the same set.
+For Designing with Coding Agents, Session 3. Before dinner you build three tools of your own: small web pages that make pictures, first from a gradient, then from a photo on a grid, then from a shader. The `examples` folder has three finished ones of each kind to start from. After dinner you pick one tool, design a look and feel for one conference, Loose Ends, write it down as rules for your agent, and make all six of its pieces. Everyone makes the same set, the same way.
 
 ## Start here
 
@@ -10,7 +10,7 @@ For Designing with Coding Agents, Session 3. Before dinner you build three tools
 
 ## What's here
 
-- `examples/`: nine finished tools, three of each kind, with the prompts that asked for them. Double-click one to try it.
+- `examples/`: nine finished tools, three of each kind, with the prompts that asked for them. Double-click one to try it. `examples/4-conference/` has the six conference pieces, plain and already rendering, to start from after dinner.
 - `tools/`: your tools. Each is one web page; open it by double-clicking. After every change your agent makes, reload the page and look.
 - `grounds/`: the pictures you export from a tool to use in the conference set.
 - `brief.md`: the conference, its words, and the pieces to make, with their sizes.

@@ -46,7 +46,7 @@ The brief for tonight. Everyone in the class makes the same pieces for the same 
 
 ## The set
 
-Make these four, in this order. Use the sizes and file names as written, so every wall in the class lines up.
+Make all six, in this order. Use the sizes and file names as written, so every wall in the class lines up.
 
 | Piece | Size (px) | Layout file | What it says |
 |---|---|---|---|
@@ -54,12 +54,7 @@ Make these four, in this order. Use the sizes and file names as written, so ever
 | Session title slide | 1920 × 1080 | `layouts/slide.html` | The grid is a promise, Ines Navarro, Friday 10:00, Main Hall. The conference name. Shown on the big screen before the talk starts. |
 | Speaker card, social | 1080 × 1080 | `layouts/speaker-card.html` | Kenji Okada, Misregistration as a method, Saturday 24 April, 10:00, Main Hall. The conference name and place. |
 | Schedule screen | 1080 × 1920 | `layouts/schedule.html` | Friday 23 April, Day one: Rules. The whole day from the table above, with the talk titles and speakers in place of "First talk" and so on. A tall screen in the foyer. |
-
-Extras, if there is time:
-
-| Piece | Size (px) | Layout file | What it says |
-|---|---|---|---|
 | Room sign | 1200 × 1800 | `layouts/room-sign.html` | Main Hall, Friday 23 April, and what happens there that day, with times. On an easel by the door. |
 | Email header | 1200 × 400 | `layouts/email-header.html` | Loose Ends, 23–24 April 2027, Pier Hall, New York. Tickets now. |
 
-More versions are welcome once the four agree: a badge for every speaker, a card for every talk, Saturday's schedule. They come from data files, not new layouts.
+More versions are welcome once the six agree: a badge for every speaker, a card for every talk, Saturday's schedule. They come from data files, not new layouts.

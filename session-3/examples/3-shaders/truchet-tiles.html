@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Truchet Tiles</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+Truchet arcs  (showcases/pattern/fn-071-truchetArcs.glsl)
+From "glsl-studies" by Gokay Aydogan, https://github.com/gokayfem/glsl-studies
+float truchetArcs(vec2 p, float w) | Shader Skills, MIT | Copyright (c) 2026 gokayfem
+https://github.com/gokayfem/shader-skills/tree/main/skills/shader-art-coding/showcases/pattern/fn-071-truchetArcs
+Taken: truchetArcs (the tile pattern) and hash12 (the coin flip for each tile). Left out: the toy train scene, camera and lights.
+This page pulls the pattern out of the study and draws it flat, edge to edge, in colours you pick.
+Everything is in this one file; it needs no internet.
+-->
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fff; color: #111;
+    font: 13px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  .app { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
+  .stage { display: flex; align-items: center; justify-content: center; padding: 32px; background: #f2f2f0; min-width: 0; min-height: 0; overflow: hidden; }
+  canvas { display: block; }
+  .panel { order: -1; border-right: 1px solid #111; padding: 24px 24px 20px; display: flex; flex-direction: column; overflow: auto; }
+  h1 { font-size: 15px; font-weight: 700; margin: 0 0 2px; letter-spacing: 0; }
+  .sub { margin: 0 0 22px; color: #555; }
+  .row { margin: 0 0 16px; }
+  .row .top { display: flex; gap: 10px; align-items: baseline; margin-bottom: 4px; }
+  .row .top label { flex: 1; }
+  .row .val { color: #555; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; margin: 0; accent-color: #111; height: 16px; }
+  input[type=color] { width: 100%; height: 26px; padding: 0; border: 1px solid #111; border-radius: 0; background: none; }
+  input[type=text] { width: 100%; font: inherit; color: #111; border: 0; border-bottom: 1px solid #111; border-radius: 0; padding: 3px 0; background: none; }
+  input[type=text]:focus { outline: none; border-bottom-width: 2px; padding-bottom: 2px; }
+  button { font: inherit; font-weight: 700; color: #111; background: none; border: 0; padding: 0; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 3px; }
+  button:hover { text-decoration-thickness: 2px; }
+  button.pin { font-weight: 400; color: #888; font-size: 11px; }
+  button.pin.on { color: #111; font-weight: 700; }
+  .source { margin: 0 0 20px; padding-bottom: 16px; border-bottom: 1px solid #111; }
+  .source .links { display: flex; gap: 16px; margin-top: 8px; }
+  .source .note { color: #555; margin: 6px 0 0; }
+  .view { display: flex; gap: 14px; margin: 0 0 18px; color: #555; }
+  .view button { font-weight: 400; color: #555; }
+  .view button.on { color: #111; font-weight: 700; text-decoration: none; cursor: default; }
+  .code { margin-top: 6px; padding-top: 14px; border-top: 1px solid #111; }
+  .code input { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .code .hint { color: #555; font-size: 11px; margin: 4px 0 0; }
+  .actions { margin-top: 16px; display: flex; gap: 20px; flex-wrap: wrap; }
+  .credit { margin-top: auto; padding-top: 24px; color: #555; font-size: 11px; line-height: 1.4; }
+  .credit a { color: inherit; }
+  body.dragging .stage { outline: 2px solid #111; outline-offset: -2px; }
+  body.shot .app { display: block; }
+  body.shot .panel { display: none; }
+  body.shot .stage { padding: 0; background: none; display: block; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage"><canvas id="c"></canvas></div>
+  <div class="panel">
+    <h1>Truchet Tiles</h1>
+    <p class="sub">Quarter-circle tiles, flipped at random, in two fills and a line.</p>
+    <div class="view">Preview <button type="button" class="on" data-view="whole">whole 3000 px</button><button type="button" data-view="actual">actual size</button></div>
+    <div id="controls"></div>
+    <div class="code">
+      <label for="code">Code</label>
+      <input type="text" id="code" spellcheck="false" autocomplete="off">
+      <p class="hint">The same code gives the same picture. Paste one here to bring it back. It is in the file name of every export.</p>
+    </div>
+    <div class="actions"><button id="rand" type="button">Randomize</button><button id="unpin" type="button" hidden>Unpin all</button><button id="png" type="button">Export PNG, 3000 × 3000</button></div>
+    <p class="credit">Pattern from <a href="https://github.com/gokayfem/glsl-studies">glsl-studies</a>, truchetArcs (showcases/pattern/fn-071-truchetArcs.glsl), by Gökay Aydoğan, MIT licence.</p>
+  </div>
+</div>
+<script>
+const FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uRes;      // canvas size in screen pixels
+uniform float uZoom;    // screen pixels per export pixel (1 when exporting)
+uniform vec2 uSeed;     // whole numbers from the seed, to move the pattern
+out vec4 fragColor;
+// Position in export pixels, from the top left corner.
+vec2 exportPx() { return vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uZoom; }
+uniform float uCell, uLine, uMix, uTurn;
+uniform vec3 uC1, uC2, uC3;
+
+// From glsl-studies, showcases/pattern/fn-071-truchetArcs.glsl
+// float truchetArcs(vec2 p, float w) | Shader Skills, MIT | Copyright (c) 2026 gokayfem
+
+// ---- shader-skills library: hash ----  (copied from the study, unchanged)
+// PCG-style 1D integer hash.
+uint pcgHash(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+// Map a uint to [0,1) using the top 24 bits, so the result can never round up to 1.0.
+float uintToUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
+// Random float in [0,1) for an integer-valued 2D input.
+float hash12(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)));
+    return uintToUnit(pcgHash(q.x + pcgHash(q.y)));
+}
+
+// ---- shader-skills library: pattern ----
+// Truchet tiling of quarter-circle arcs, randomly flipped per cell. Returns signed distance to arcs of half-width w.
+// Changed here: "chance" (how many tiles flip) was 0.5, and "fill" says which of two colours this spot gets.
+float truchetArcs(vec2 p, float w, float chance, out float fill) {
+    vec2 id = floor(p);
+    vec2 f = fract(p) - 0.5;
+    float flip = hash12(id + 7.0 * uSeed) < chance ? 1.0 : 0.0;
+    if (flip > 0.5) f.x = -f.x;
+    vec2 q = f - 0.5 * sign(f.x + f.y + 1e-6);
+    // The arcs split the tiles into regions that two colours can fill like a checkerboard.
+    float r = length(q) - 0.5;                       // below 0: inside a corner
+    float swap = mod(id.x + id.y + flip, 2.0);
+    float aa = length(dFdx(p));                      // one screen pixel, in tile units
+    float corner = 1.0 - smoothstep(-aa, aa, r);
+    fill = abs(corner - swap);
+    return abs(length(q) - 0.5) - w;
+}
+
+void main() {
+    vec2 P = exportPx();
+    P = mat2(cos(uTurn), sin(uTurn), -sin(uTurn), cos(uTurn)) * P;
+    float fill;
+    float d = truchetArcs(P / uCell, 0.5 * uLine / uCell, uMix, fill);
+    vec3 col = mix(uC1, uC2, fill);
+    float aa = length(dFdx(P / uCell));               // one screen pixel, in tile units
+    float line = (1.0 - smoothstep(-aa, aa, d)) * step(0.5, uLine);
+    fragColor = vec4(mix(col, uC3, line), 1.0);
+}
+`;
+const KNOBS = [{"id":"cell","label":"Tile size","uniform":"uCell","min":20,"max":400,"step":1,"default":120,"unit":" px","random":[60,260]},{"id":"line","label":"Line weight","uniform":"uLine","min":0,"max":60,"step":1,"default":10,"unit":" px","random":[0,24]},{"id":"mix","label":"Flipped tiles","uniform":"uMix","min":0,"max":100,"step":1,"default":50,"unit":"%","scale":0.01,"random":[20,80]},{"id":"turn","label":"Turn","uniform":"uTurn","min":0,"max":90,"step":15,"default":0,"unit":"°","scale":0.017453292519943295,"random":[0,90]}];
+const COLORS = [{"id":"c1","label":"Ground","uniform":"uC1","default":"#f3ede2"},{"id":"c2","label":"Second fill","uniform":"uC2","default":"#1d3fbb"},{"id":"c3","label":"Line","uniform":"uC3","default":"#e8442e"}];
+const PALETTES = [["#f3ede2","#1d3fbb","#e8442e"],["#111111","#f2f0e9","#ff5a1f"],["#e9e4d4","#2b2b2b","#c9a227"],["#ffd23f","#1b1b1b","#ee4266"],["#0e3b2e","#f4efe6","#9bd17a"],["#f6d5d9","#5b2a86","#ff7a59"],["#dfe8f0","#0b2545","#13a89e"],["#fdf6ec","#e4572e","#29335c"],["#1a1a2e","#e94560","#f5f5f5"],["#ede6f2","#3d3b8e","#7fc8c0"]];
+const SWAP_INKS = false;
+
+"use strict";
+const SIZE = 3000;                       // exports are SIZE x SIZE pixels
+const q = new URLSearchParams(location.search);
+const shot = q.get("shot");              // used only to make the preview pictures
+if (shot) document.body.classList.add("shot");
+
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false });
+if (!gl) { document.body.insertAdjacentHTML("afterbegin", "<p style='padding:24px'>This browser has no WebGL2.</p>"); throw new Error("no webgl2"); }
+
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, "#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const ploc = gl.getAttribLocation(prog, "p");
+gl.enableVertexAttribArray(ploc); gl.vertexAttribPointer(ploc, 2, gl.FLOAT, false, 0, 0);
+const U = {};
+function u(name) { return name in U ? U[name] : (U[name] = gl.getUniformLocation(prog, name)); }
+
+// Every setting, in a fixed order. Each gets a one-letter key for the code.
+const PARAMS = [...KNOBS.map(k => ({ ...k, type: "range" })), ...COLORS.map(c => ({ ...c, type: "color" }))];
+PARAMS.forEach((p, i) => p.key = "abcdefghijklmnopqrstuvwxyz"[i]);
+const state = {};
+for (const p of PARAMS) state[p.id] = p.default;
+
+// ---------- this tool ----------
+function toolBeforeDraw() {}
+function toolFileStem() { return "truchet-tiles"; }
+
+// ---------- seeds, pins and codes (the idea comes from minipix) ----------
+// A seed sets every setting. Moving a setting pins it: Randomize keeps it.
+// The code is the seed in base 36, then one "-" entry per pinned setting,
+// so the same code always gives the same picture.
+const pinned = new Set();
+let seed = 0;
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function applySeed(s) {
+  seed = s >>> 0;
+  const r = mulberry(seed);
+  const pal = PALETTES[Math.floor(r() * PALETTES.length)].slice();
+  if (SWAP_INKS && r() < 0.5) pal.push(pal.splice(1, 1)[0]);   // swap the last two colours
+  for (const p of PARAMS) {
+    let v;
+    if (p.type === "range") {
+      const [a, b] = p.random || [p.min, p.max];
+      v = Math.min(p.max, Math.max(p.min, Math.round((a + r() * (b - a)) / p.step) * p.step));
+      v = +v.toFixed(4);
+    } else v = pal[COLORS.indexOf(COLORS.find(c => c.id === p.id))];
+    if (!pinned.has(p.id)) state[p.id] = v;
+  }
+}
+function codeOf() {
+  let s = seed.toString(36).padStart(7, "0");
+  for (const p of PARAMS) if (pinned.has(p.id))
+    s += "-" + p.key + (p.type === "range" ? Math.round((state[p.id] - p.min) / p.step).toString(36) : state[p.id].slice(1).toLowerCase());
+  return s;
+}
+function loadCode(text) {
+  const parts = String(text).trim().toLowerCase().split("-");
+  if (!/^[0-9a-z]{1,7}$/.test(parts[0])) return false;
+  const pins = {};
+  for (const part of parts.slice(1)) {
+    const p = PARAMS.find(x => x.key === part[0]); if (!p) return false;
+    const rest = part.slice(1);
+    if (p.type === "range") {
+      const n = parseInt(rest, 36); if (!Number.isFinite(n)) return false;
+      pins[p.id] = Math.min(p.max, Math.max(p.min, +(p.min + n * p.step).toFixed(4)));
+    } else {
+      if (!/^[0-9a-f]{6}$/.test(rest)) return false;
+      pins[p.id] = "#" + rest;
+    }
+  }
+  pinned.clear();
+  for (const id in pins) { pinned.add(id); state[id] = pins[id]; }
+  applySeed(parseInt(parts[0], 36));
+  return true;
+}
+
+// ---------- controls ----------
+const box = document.getElementById("controls");
+const els = {};
+function fmt(p, v) { return p.type === "range" ? (+v).toFixed(p.step < 0.1 ? 2 : p.step < 1 ? 1 : 0) + (p.unit || "") : v; }
+for (const p of PARAMS) {
+  const row = document.createElement("div"); row.className = "row";
+  row.innerHTML = '<div class="top"><label for="' + p.id + '">' + p.label + '</label><span class="val"></span><button class="pin" type="button" title="Pinned settings stay put when you press Randomize">pin</button></div>';
+  const inp = document.createElement("input"); inp.id = p.id;
+  if (p.type === "range") { inp.type = "range"; inp.min = p.min; inp.max = p.max; inp.step = p.step; }
+  else inp.type = "color";
+  inp.addEventListener("input", () => { state[p.id] = p.type === "range" ? +inp.value : inp.value; pinned.add(p.id); sync(); drawPreview(); });
+  const pin = row.querySelector(".pin");
+  pin.addEventListener("click", () => {
+    if (pinned.has(p.id)) { pinned.delete(p.id); applySeed(seed); } else pinned.add(p.id);
+    sync(); drawPreview();
+  });
+  row.appendChild(inp); box.appendChild(row);
+  els[p.id] = { inp, val: row.querySelector(".val"), pin };
+}
+const codeEl = document.getElementById("code");
+const unpinEl = document.getElementById("unpin");
+function sync() {
+  for (const p of PARAMS) {
+    const e = els[p.id]; e.inp.value = state[p.id]; e.val.textContent = fmt(p, state[p.id]);
+    const on = pinned.has(p.id); e.pin.classList.toggle("on", on); e.pin.textContent = on ? "pinned" : "pin";
+  }
+  if (document.activeElement !== codeEl) codeEl.value = codeOf();
+  unpinEl.hidden = pinned.size === 0;
+}
+codeEl.addEventListener("keydown", e => { if (e.key === "Enter") codeEl.blur(); });
+codeEl.addEventListener("change", () => { if (loadCode(codeEl.value)) drawPreview(); sync(); });
+
+// ---------- drawing ----------
+// The shader works in export pixels: zoom is screen pixels per export pixel.
+function hexToRgb(h) { return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); }
+function draw(w, h, zoom) {
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+  toolBeforeDraw();
+  gl.uniform2f(u("uRes"), w, h);
+  gl.uniform1f(u("uZoom"), zoom);
+  gl.uniform2f(u("uSeed"), seed % 409, Math.floor(seed / 409) % 401);
+  for (const p of PARAMS) {
+    const loc = u(p.uniform); if (!loc) continue;
+    if (p.type === "range") gl.uniform1f(loc, state[p.id] * (p.scale || 1));
+    else gl.uniform3fv(loc, hexToRgb(state[p.id]));
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+let view = "whole";
+const stage = document.querySelector(".stage");
+function drawPreview() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  if (shot) {   // fill the window: "whole" shows the whole export, "actual" shows it at full size
+    canvas.style.width = innerWidth + "px"; canvas.style.height = innerHeight + "px";
+    const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    draw(w, h, shot === "whole" ? Math.max(w, h) / SIZE : dpr);
+    return;
+  }
+  const side = Math.max(100, Math.min(stage.clientWidth, stage.clientHeight) - 64);
+  canvas.style.width = canvas.style.height = side + "px";
+  const px = Math.round(side * dpr);
+  draw(px, px, view === "whole" ? px / SIZE : dpr);
+}
+document.querySelectorAll(".view button").forEach(b => b.addEventListener("click", () => {
+  view = b.dataset.view;
+  document.querySelectorAll(".view button").forEach(x => x.classList.toggle("on", x === b));
+  drawPreview();
+}));
+addEventListener("resize", drawPreview);
+
+// ---------- buttons ----------
+function newSeed() { return crypto.getRandomValues(new Uint32Array(1))[0]; }
+document.getElementById("rand").addEventListener("click", () => { applySeed(newSeed()); sync(); drawPreview(); });
+unpinEl.addEventListener("click", () => { pinned.clear(); applySeed(seed); sync(); drawPreview(); });
+function exportBlob(cb) {           // draws the full export, hands back a PNG blob, then restores the preview
+  draw(SIZE, SIZE, 1);
+  canvas.toBlob(b => { drawPreview(); cb(b); }, "image/png");
+}
+document.getElementById("png").addEventListener("click", () => {
+  exportBlob(b => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b);
+    a.download = toolFileStem() + "-" + codeOf() + ".png"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+});
+
+// ---------- start ----------
+if (!(q.has("code") && loadCode(q.get("code")))) applySeed(newSeed());
+sync();
+drawPreview();
+</script>
+</body>
+</html>

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contour Bands</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+Warped fBm  (showcases/noise/fn-054-warpedFbm.glsl)
+From "glsl-studies" by Gokay Aydogan, https://github.com/gokayfem/glsl-studies
+float warpedFbm(vec2 p, float strength, int octaves, out vec2 q, out vec2 r) | Shader Skills, MIT | Copyright (c) 2026 gokayfem
+https://github.com/gokayfem/shader-skills/tree/main/skills/shader-art-coding/showcases/noise/fn-054-warpedFbm
+Taken: warpedFbm and what it calls (fbm, gradientNoise, the hash). Left out: the ceiling light scene, colour grading and dither.
+This page pulls the pattern out of the study and draws it flat, edge to edge, in colours you pick.
+Everything is in this one file; it needs no internet.
+-->
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fff; color: #111;
+    font: 13px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  .app { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
+  .stage { display: flex; align-items: center; justify-content: center; padding: 32px; background: #f2f2f0; min-width: 0; min-height: 0; overflow: hidden; }
+  canvas { display: block; }
+  .panel { order: -1; border-right: 1px solid #111; padding: 24px 24px 20px; display: flex; flex-direction: column; overflow: auto; }
+  h1 { font-size: 15px; font-weight: 700; margin: 0 0 2px; letter-spacing: 0; }
+  .sub { margin: 0 0 22px; color: #555; }
+  .row { margin: 0 0 16px; }
+  .row .top { display: flex; gap: 10px; align-items: baseline; margin-bottom: 4px; }
+  .row .top label { flex: 1; }
+  .row .val { color: #555; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; margin: 0; accent-color: #111; height: 16px; }
+  input[type=color] { width: 100%; height: 26px; padding: 0; border: 1px solid #111; border-radius: 0; background: none; }
+  input[type=text] { width: 100%; font: inherit; color: #111; border: 0; border-bottom: 1px solid #111; border-radius: 0; padding: 3px 0; background: none; }
+  input[type=text]:focus { outline: none; border-bottom-width: 2px; padding-bottom: 2px; }
+  button { font: inherit; font-weight: 700; color: #111; background: none; border: 0; padding: 0; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 3px; }
+  button:hover { text-decoration-thickness: 2px; }
+  button.pin { font-weight: 400; color: #888; font-size: 11px; }
+  button.pin.on { color: #111; font-weight: 700; }
+  .source { margin: 0 0 20px; padding-bottom: 16px; border-bottom: 1px solid #111; }
+  .source .links { display: flex; gap: 16px; margin-top: 8px; }
+  .source .note { color: #555; margin: 6px 0 0; }
+  .view { display: flex; gap: 14px; margin: 0 0 18px; color: #555; }
+  .view button { font-weight: 400; color: #555; }
+  .view button.on { color: #111; font-weight: 700; text-decoration: none; cursor: default; }
+  .code { margin-top: 6px; padding-top: 14px; border-top: 1px solid #111; }
+  .code input { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .code .hint { color: #555; font-size: 11px; margin: 4px 0 0; }
+  .actions { margin-top: 16px; display: flex; gap: 20px; flex-wrap: wrap; }
+  .credit { margin-top: auto; padding-top: 24px; color: #555; font-size: 11px; line-height: 1.4; }
+  .credit a { color: inherit; }
+  body.dragging .stage { outline: 2px solid #111; outline-offset: -2px; }
+  body.shot .app { display: block; }
+  body.shot .panel { display: none; }
+  body.shot .stage { padding: 0; background: none; display: block; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage"><canvas id="c"></canvas></div>
+  <div class="panel">
+    <h1>Contour Bands</h1>
+    <p class="sub">A warped noise field cut into flat bands, like a map of hills.</p>
+    <div class="view">Preview <button type="button" class="on" data-view="whole">whole 3000 px</button><button type="button" data-view="actual">actual size</button></div>
+    <div id="controls"></div>
+    <div class="code">
+      <label for="code">Code</label>
+      <input type="text" id="code" spellcheck="false" autocomplete="off">
+      <p class="hint">The same code gives the same picture. Paste one here to bring it back. It is in the file name of every export.</p>
+    </div>
+    <div class="actions"><button id="rand" type="button">Randomize</button><button id="unpin" type="button" hidden>Unpin all</button><button id="png" type="button">Export PNG, 3000 × 3000</button></div>
+    <p class="credit">Pattern from <a href="https://github.com/gokayfem/glsl-studies">glsl-studies</a>, warpedFbm (showcases/noise/fn-054-warpedFbm.glsl), by Gökay Aydoğan, MIT licence.</p>
+  </div>
+</div>
+<script>
+const FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uRes;      // canvas size in screen pixels
+uniform float uZoom;    // screen pixels per export pixel (1 when exporting)
+uniform vec2 uSeed;     // whole numbers from the seed, to move the pattern
+out vec4 fragColor;
+// Position in export pixels, from the top left corner.
+vec2 exportPx() { return vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uZoom; }
+uniform float uSize, uWarp, uBands, uDetail, uLine;
+uniform vec3 uC1, uC2, uC3;
+
+// From glsl-studies, showcases/noise/fn-054-warpedFbm.glsl
+// float warpedFbm(vec2 p, float strength, int octaves, out vec2 q, out vec2 r) | Shader Skills, MIT | Copyright (c) 2026 gokayfem
+// ---- shader-skills library: common ----
+const float TAU = 6.28318530717959;
+
+// ---- shader-skills library: hash ----  (copied from the study, unchanged)
+// PCG-style 1D integer hash.
+uint pcgHash(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+// Map a uint to [0,1) using the top 24 bits, so the result can never round up to 1.0.
+float uintToUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
+// Random float in [0,1) for an integer-valued 2D input.
+float hash12(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)));
+    return uintToUnit(pcgHash(q.x + pcgHash(q.y)));
+}
+
+// ---- shader-skills library: noise ----  (only the parts warpedFbm uses)
+// Quintic fade 6t^5 - 15t^4 + 10t^3: C2-continuous interpolation weights for lattice noise.
+vec2 quinticFade(vec2 f) { return f * f * f * (f * (f * 6.0 - 15.0) + 10.0); }
+// Unit gradient for a 2D lattice point.
+vec2 latticeGradient(vec2 cell) {
+    float a = TAU * hash12(cell);
+    return vec2(cos(a), sin(a));
+}
+// 2D gradient (Perlin-style) noise. (The study's version also returns derivatives; only the value is needed here.)
+float gradientNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = quinticFade(f);
+    float va = dot(latticeGradient(i), f);
+    float vb = dot(latticeGradient(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+    float vc = dot(latticeGradient(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+    float vd = dot(latticeGradient(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+    return va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * (va - vb - vc + vd);
+}
+const int FBM_MAX_OCTAVES = 12;
+// Fractional Brownian motion over 2D gradient noise. Each octave is rotated to hide lattice alignment.
+float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
+    const mat2 octaveRotation = mat2(0.8, 0.6, -0.6, 0.8);
+    float sum = 0.0, amp = 1.0, norm = 0.0;
+    for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
+        if (i >= octaves) break;
+        sum += amp * gradientNoise(p);
+        norm += amp;
+        amp *= persistence;
+        p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
+    }
+    return 1.4 * sum / max(norm, 1e-8);
+}
+float fbm(vec2 p, int octaves) { return fbm(p, octaves, 2.01, 0.5); }
+// Two-level domain warp f(p + s*r), r = fbm(p + s*q), q = fbm(p).
+float warpedFbm(vec2 p, float strength, int octaves, out vec2 q, out vec2 r) {
+    q = vec2(fbm(p, octaves), fbm(p + vec2(3.1, 7.4), octaves));
+    r = vec2(fbm(p + strength * q + vec2(9.7, 2.6), octaves),
+             fbm(p + strength * q + vec2(6.3, 1.9), octaves));
+    return fbm(p + strength * r, octaves);
+}
+
+// Colours go low, middle, high, middle, low ... so the bands read like a slope.
+vec3 band(float n) {
+    float k = mod(n, 4.0);
+    return k < 0.5 ? uC1 : (k < 1.5 || k > 2.5) ? uC2 : uC3;
+}
+
+void main() {
+    vec2 P = exportPx();
+    vec2 q, r;
+    float v = warpedFbm(P / uSize + uSeed * 0.37, uWarp, int(uDetail), q, r);
+    float b = (v * 1.25 + 0.5) * uBands;         // which band, as a number (stretched: most of the field sits near the middle)
+    float n = floor(b + 0.5);                      // the nearest band edge
+    float g = length(vec2(dFdx(b), dFdy(b)));      // how fast b changes per screen pixel
+    vec3 col;
+    if (uLine < 0.5) {
+        col = mix(band(n - 1.0), band(n), clamp((b - n) / max(g, 1e-6) + 0.5, 0.0, 1.0));
+    } else {
+        float dist = abs(b - n) / max(g, 1e-6);    // screen pixels to the nearest edge
+        float line = clamp(0.5 * uLine * uZoom - dist + 0.5, 0.0, 1.0);
+        col = mix(uC1, mod(n, 4.0) < 0.5 ? uC3 : uC2, line);
+    }
+    fragColor = vec4(col, 1.0);
+}
+`;
+const KNOBS = [{"id":"size","label":"Hill size","uniform":"uSize","min":200,"max":3000,"step":10,"default":1400,"unit":" px","random":[900,2400]},{"id":"warp","label":"Swirl","uniform":"uWarp","min":0,"max":4,"step":0.05,"default":1,"random":[0.3,1.6]},{"id":"bands","label":"Bands","uniform":"uBands","min":2,"max":24,"step":1,"default":6,"random":[3,9]},{"id":"detail","label":"Wobble","uniform":"uDetail","min":1,"max":6,"step":1,"default":3,"random":[2,4]},{"id":"line","label":"Lines only, weight","uniform":"uLine","min":0,"max":30,"step":1,"default":0,"unit":" px","random":[-10,10]}];
+const COLORS = [{"id":"c1","label":"Low","uniform":"uC1","default":"#f3ede2"},{"id":"c2","label":"Middle","uniform":"uC2","default":"#1d3fbb"},{"id":"c3","label":"High","uniform":"uC3","default":"#e8442e"}];
+const PALETTES = [["#f3ede2","#1d3fbb","#e8442e"],["#111111","#f2f0e9","#ff5a1f"],["#e9e4d4","#2b2b2b","#c9a227"],["#ffd23f","#1b1b1b","#ee4266"],["#0e3b2e","#f4efe6","#9bd17a"],["#f6d5d9","#5b2a86","#ff7a59"],["#dfe8f0","#0b2545","#13a89e"],["#fdf6ec","#e4572e","#29335c"],["#1a1a2e","#e94560","#f5f5f5"],["#ede6f2","#3d3b8e","#7fc8c0"]];
+const SWAP_INKS = true;
+
+"use strict";
+const SIZE = 3000;                       // exports are SIZE x SIZE pixels
+const q = new URLSearchParams(location.search);
+const shot = q.get("shot");              // used only to make the preview pictures
+if (shot) document.body.classList.add("shot");
+
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false });
+if (!gl) { document.body.insertAdjacentHTML("afterbegin", "<p style='padding:24px'>This browser has no WebGL2.</p>"); throw new Error("no webgl2"); }
+
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, "#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const ploc = gl.getAttribLocation(prog, "p");
+gl.enableVertexAttribArray(ploc); gl.vertexAttribPointer(ploc, 2, gl.FLOAT, false, 0, 0);
+const U = {};
+function u(name) { return name in U ? U[name] : (U[name] = gl.getUniformLocation(prog, name)); }
+
+// Every setting, in a fixed order. Each gets a one-letter key for the code.
+const PARAMS = [...KNOBS.map(k => ({ ...k, type: "range" })), ...COLORS.map(c => ({ ...c, type: "color" }))];
+PARAMS.forEach((p, i) => p.key = "abcdefghijklmnopqrstuvwxyz"[i]);
+const state = {};
+for (const p of PARAMS) state[p.id] = p.default;
+
+// ---------- this tool ----------
+function toolBeforeDraw() {}
+function toolFileStem() { return "contour-bands"; }
+
+// ---------- seeds, pins and codes (the idea comes from minipix) ----------
+// A seed sets every setting. Moving a setting pins it: Randomize keeps it.
+// The code is the seed in base 36, then one "-" entry per pinned setting,
+// so the same code always gives the same picture.
+const pinned = new Set();
+let seed = 0;
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function applySeed(s) {
+  seed = s >>> 0;
+  const r = mulberry(seed);
+  const pal = PALETTES[Math.floor(r() * PALETTES.length)].slice();
+  if (SWAP_INKS && r() < 0.5) pal.push(pal.splice(1, 1)[0]);   // swap the last two colours
+  for (const p of PARAMS) {
+    let v;
+    if (p.type === "range") {
+      const [a, b] = p.random || [p.min, p.max];
+      v = Math.min(p.max, Math.max(p.min, Math.round((a + r() * (b - a)) / p.step) * p.step));
+      v = +v.toFixed(4);
+    } else v = pal[COLORS.indexOf(COLORS.find(c => c.id === p.id))];
+    if (!pinned.has(p.id)) state[p.id] = v;
+  }
+}
+function codeOf() {
+  let s = seed.toString(36).padStart(7, "0");
+  for (const p of PARAMS) if (pinned.has(p.id))
+    s += "-" + p.key + (p.type === "range" ? Math.round((state[p.id] - p.min) / p.step).toString(36) : state[p.id].slice(1).toLowerCase());
+  return s;
+}
+function loadCode(text) {
+  const parts = String(text).trim().toLowerCase().split("-");
+  if (!/^[0-9a-z]{1,7}$/.test(parts[0])) return false;
+  const pins = {};
+  for (const part of parts.slice(1)) {
+    const p = PARAMS.find(x => x.key === part[0]); if (!p) return false;
+    const rest = part.slice(1);
+    if (p.type === "range") {
+      const n = parseInt(rest, 36); if (!Number.isFinite(n)) return false;
+      pins[p.id] = Math.min(p.max, Math.max(p.min, +(p.min + n * p.step).toFixed(4)));
+    } else {
+      if (!/^[0-9a-f]{6}$/.test(rest)) return false;
+      pins[p.id] = "#" + rest;
+    }
+  }
+  pinned.clear();
+  for (const id in pins) { pinned.add(id); state[id] = pins[id]; }
+  applySeed(parseInt(parts[0], 36));
+  return true;
+}
+
+// ---------- controls ----------
+const box = document.getElementById("controls");
+const els = {};
+function fmt(p, v) { return p.type === "range" ? (+v).toFixed(p.step < 0.1 ? 2 : p.step < 1 ? 1 : 0) + (p.unit || "") : v; }
+for (const p of PARAMS) {
+  const row = document.createElement("div"); row.className = "row";
+  row.innerHTML = '<div class="top"><label for="' + p.id + '">' + p.label + '</label><span class="val"></span><button class="pin" type="button" title="Pinned settings stay put when you press Randomize">pin</button></div>';
+  const inp = document.createElement("input"); inp.id = p.id;
+  if (p.type === "range") { inp.type = "range"; inp.min = p.min; inp.max = p.max; inp.step = p.step; }
+  else inp.type = "color";
+  inp.addEventListener("input", () => { state[p.id] = p.type === "range" ? +inp.value : inp.value; pinned.add(p.id); sync(); drawPreview(); });
+  const pin = row.querySelector(".pin");
+  pin.addEventListener("click", () => {
+    if (pinned.has(p.id)) { pinned.delete(p.id); applySeed(seed); } else pinned.add(p.id);
+    sync(); drawPreview();
+  });
+  row.appendChild(inp); box.appendChild(row);
+  els[p.id] = { inp, val: row.querySelector(".val"), pin };
+}
+const codeEl = document.getElementById("code");
+const unpinEl = document.getElementById("unpin");
+function sync() {
+  for (const p of PARAMS) {
+    const e = els[p.id]; e.inp.value = state[p.id]; e.val.textContent = fmt(p, state[p.id]);
+    const on = pinned.has(p.id); e.pin.classList.toggle("on", on); e.pin.textContent = on ? "pinned" : "pin";
+  }
+  if (document.activeElement !== codeEl) codeEl.value = codeOf();
+  unpinEl.hidden = pinned.size === 0;
+}
+codeEl.addEventListener("keydown", e => { if (e.key === "Enter") codeEl.blur(); });
+codeEl.addEventListener("change", () => { if (loadCode(codeEl.value)) drawPreview(); sync(); });
+
+// ---------- drawing ----------
+// The shader works in export pixels: zoom is screen pixels per export pixel.
+function hexToRgb(h) { return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); }
+function draw(w, h, zoom) {
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+  toolBeforeDraw();
+  gl.uniform2f(u("uRes"), w, h);
+  gl.uniform1f(u("uZoom"), zoom);
+  gl.uniform2f(u("uSeed"), seed % 409, Math.floor(seed / 409) % 401);
+  for (const p of PARAMS) {
+    const loc = u(p.uniform); if (!loc) continue;
+    if (p.type === "range") gl.uniform1f(loc, state[p.id] * (p.scale || 1));
+    else gl.uniform3fv(loc, hexToRgb(state[p.id]));
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+let view = "whole";
+const stage = document.querySelector(".stage");
+function drawPreview() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  if (shot) {   // fill the window: "whole" shows the whole export, "actual" shows it at full size
+    canvas.style.width = innerWidth + "px"; canvas.style.height = innerHeight + "px";
+    const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    draw(w, h, shot === "whole" ? Math.max(w, h) / SIZE : dpr);
+    return;
+  }
+  const side = Math.max(100, Math.min(stage.clientWidth, stage.clientHeight) - 64);
+  canvas.style.width = canvas.style.height = side + "px";
+  const px = Math.round(side * dpr);
+  draw(px, px, view === "whole" ? px / SIZE : dpr);
+}
+document.querySelectorAll(".view button").forEach(b => b.addEventListener("click", () => {
+  view = b.dataset.view;
+  document.querySelectorAll(".view button").forEach(x => x.classList.toggle("on", x === b));
+  drawPreview();
+}));
+addEventListener("resize", drawPreview);
+
+// ---------- buttons ----------
+function newSeed() { return crypto.getRandomValues(new Uint32Array(1))[0]; }
+document.getElementById("rand").addEventListener("click", () => { applySeed(newSeed()); sync(); drawPreview(); });
+unpinEl.addEventListener("click", () => { pinned.clear(); applySeed(seed); sync(); drawPreview(); });
+function exportBlob(cb) {           // draws the full export, hands back a PNG blob, then restores the preview
+  draw(SIZE, SIZE, 1);
+  canvas.toBlob(b => { drawPreview(); cb(b); }, "image/png");
+}
+document.getElementById("png").addEventListener("click", () => {
+  exportBlob(b => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b);
+    a.download = toolFileStem() + "-" + codeOf() + ".png"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+});
+
+// ---------- start ----------
+if (!(q.has("code") && loadCode(q.get("code")))) applySeed(newSeed());
+sync();
+drawPreview();
+</script>
+</body>
+</html>

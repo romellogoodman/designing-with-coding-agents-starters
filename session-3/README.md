@@ -22,7 +22,7 @@ For Designing with Coding Agents, Session 3. Before dinner you build three tools
 
 ## Good to know
 
-- The shaders come from [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan (MIT licence). Most of them draw whole scenes, a pear or a toy train. Ask your agent to pull out the pattern underneath, not the scene.
+- The shaders come from [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan (MIT licence). Most of them draw whole scenes, a pear or a toy train. Ask your agent to pull out the pattern underneath, not the scene, as the three in `examples/3-shaders` do.
 - If Chrome asks whether a tool may download several files, click Allow.
 - For pictures going into the conference set, export with grain off and big enough to crop (3000 × 3000 for a pattern), and put them in `grounds/`.
 - The only typeface in the pieces is Inter.

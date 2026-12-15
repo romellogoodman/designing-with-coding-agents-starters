@@ -1,0 +1,7 @@
+node_modules/
+out/*.png
+out/renders.js
+# made while working in the folder; the starter ships without them
+grounds/*.png
+grounds/*.jpg
+/*.png

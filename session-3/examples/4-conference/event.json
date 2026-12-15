@@ -5,27 +5,30 @@
   "short_date": "23–24.04.27",
   "place": "Pier Hall, New York",
   "web": "looseends.example",
-
   "badge_name": "Ines Navarro",
   "badge_from": "Studio Navarro, Madrid",
   "badge_role": "Speaker",
-
   "slide_talk": "The grid is a promise",
   "slide_speaker": "Ines Navarro",
   "slide_when": "Friday 10:00",
   "slide_room": "Main Hall",
-
   "card_speaker": "Kenji Okada",
   "card_talk": "Misregistration as a method",
   "card_when": "Saturday 24 April, 10:00",
   "card_room": "Main Hall",
-
   "schedule_day": "Friday 23 April",
   "schedule_theme": "Day one: Rules",
-
   "sign_room": "Main Hall",
   "sign_day": "Friday 23 April",
-
   "email_when": "23–24 April 2027",
-  "email_cta": "Tickets now"
+  "email_cta": "Tickets now",
+  "poster_speakers": "Ines Navarro · Theo Akande · Mara Lindqvist · Kenji Okada · Priya Raman · Sol Herrera",
+  "story_speaker": "Sol Herrera",
+  "story_talk": "Leaving the loose ends in",
+  "story_when": "Saturday 14:30, Main Hall",
+  "ticket_kind": "Two-day pass",
+  "ticket_number": "LE-0427",
+  "direction_room": "River Room",
+  "strip_name": "Priya Raman",
+  "strip_from": "Raman Type, Bangalore"
 }

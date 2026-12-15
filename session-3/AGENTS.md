@@ -68,7 +68,9 @@ The pictures that go into the conference set are called grounds. They live in `g
 
 `brief.md` is the conference, Loose Ends: its words, its speakers and rooms, and the pieces the whole class makes, each with a size and a layout file name. Use the brief's words as written. Where it gives a size or a name, use it.
 
-`examples/4-conference/` has all six pieces already working, plain on purpose: white, black Inter, no ground, with `event.json` holding the brief's words. When the person asks to start from it, copy its six layouts into `layouts/` and `event.json` into `data/`, render all six and show them. After that, the look and feel is theirs: follow their Ground and type section, not the example's plainness.
+`examples/4-conference/` has all thirteen formats from the brief already working, plain on purpose: white, black Inter, no ground, with `event.json` holding the brief's words. When the person asks to start from it, copy its layouts into `layouts/` and `event.json` into `data/`, render them all and show them. After that, the look and feel is theirs: follow their Ground and type section, not the example's plainness.
+
+The brief's set has three parts: the six, more formats, and versions that test the rules. Do them in that order. The point of the last two is to find where the rules give out, so when a new format or version breaks (a title that won't fit, a shape the rules never imagined), do not patch that one image: say which line of Ground and type didn't cover it, offer a change to that line, and after the person agrees, render every piece again and check none of the earlier ones changed for the worse.
 
 ## Ground and type, first
 

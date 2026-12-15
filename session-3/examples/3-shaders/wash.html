@@ -16,11 +16,11 @@ Everything is in this one file; it needs no internet.
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #fff; color: #111;
     font: 13px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
-  .app { display: grid; grid-template-columns: 1fr 300px; height: 100%; }
+  .app { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
   .stage { display: flex; align-items: center; justify-content: center; padding: 32px; background: #f2f2f0; min-width: 0; }
   .frame { width: 100%; max-width: calc((100vh - 64px) * 1.6); aspect-ratio: 8 / 5; background: #ddd; }
   canvas { display: block; width: 100%; height: 100%; }
-  .panel { border-left: 1px solid #111; padding: 24px 24px 20px; display: flex; flex-direction: column; overflow: auto; }
+  .panel { order: -1; border-right: 1px solid #111; padding: 24px 24px 20px; display: flex; flex-direction: column; overflow: auto; }
   h1 { font-size: 15px; font-weight: 700; margin: 0 0 2px; letter-spacing: 0; }
   .sub { margin: 0 0 22px; color: #555; }
   .row { margin: 0 0 16px; }
